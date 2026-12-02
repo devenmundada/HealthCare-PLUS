@@ -6,3 +6,12 @@ dist
 
 database.sqlite
 .antigravitycli/
+
+# Local-only
+Medintellect.git/
+__pycache__/
+*.pyc
+*.log
+*.pth
+.env.*.local
+

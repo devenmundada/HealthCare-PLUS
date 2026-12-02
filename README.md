@@ -16,7 +16,7 @@
 
 Healthcare+ is a full-stack web application built to address a real problem: most healthcare platforms in India either use mock data or are designed for Western healthcare systems.
 
-This platform uses real Indian hospital and doctor data, an AI assistant powered by Ollama running locally on the user's device (so no medical data ever leaves the machine), and an interactive map for finding hospitals by city.
+This platform uses real Indian hospital and doctor data, a hosted AI assistant, and an interactive map for finding hospitals by city.
 
 **Current status:** Active development. Core features working. Appointment booking and health metrics dashboard in progress.
 
@@ -28,7 +28,7 @@ This platform uses real Indian hospital and doctor data, an AI assistant powered
 
 - **Hospital Locator** — Search real Indian hospitals by city. Results include bed count, emergency availability, Ayushman Bharat status, phone numbers, and map coordinates.
 - **Interactive Map** — Leaflet + OpenStreetMap renders hospital markers with real coordinates across India.
-- **AI Chat Assistant** — Powered by Ollama + Phi-3 Mini (3.8B parameters) running locally. Answers medical questions with Indian healthcare context. Zero data sent to external servers.
+- **AI Chat Assistant** — Powered by Groq. Answers medical questions with Indian healthcare context. Messages are sent to Groq to generate replies.
 - **Doctor Directory** — 15+ verified Indian specialists with qualifications, consultation fees, languages spoken, and hospital affiliations.
 - **Authentication** — JWT-based login and registration with bcrypt password hashing.
 - **Dark/Light Mode** — System-level theme support via Tailwind CSS.
@@ -46,12 +46,9 @@ This platform uses real Indian hospital and doctor data, an AI assistant powered
 ```mermaid
 flowchart TD
     A[Browser - React + TypeScript] --> B[Express Backend - Node.js]
-    A --> C[Ollama - Local AI]
 
     B --> D[PostgreSQL]
-    B --> C
-
-    C --> E[Phi-3 Mini 3.8B]
+    B --> C[Groq - Hosted AI]
 
     D --> F[indian_hospitals]
     D --> G[doctors]
@@ -61,7 +58,7 @@ flowchart TD
     D --> K[chat_history]
 ```
 
-The frontend talks to the Express backend for all data. For AI, it first tries the backend proxy, then falls back to a direct local Ollama call. The AI model runs entirely on the user's machine — no medical data is sent to any cloud service.
+The frontend talks to the Express backend for all data, including AI. The backend calls Groq, so chat messages and uploaded images are sent to Groq. The API key stays on the server.
 
 ---
 
@@ -77,7 +74,7 @@ The frontend talks to the Express backend for all data. For AI, it first tries t
 | Backend | Node.js + Express | REST API server |
 | Database | PostgreSQL 15 | Primary data store |
 | Auth | JWT + bcrypt | Authentication |
-| AI | Ollama + Phi-3 Mini | Local language model |
+| AI | Groq | Hosted language and vision models |
 | Build | Vite | Frontend bundler |
 
 ---
@@ -88,7 +85,7 @@ The frontend talks to the Express backend for all data. For AI, it first tries t
 
 - Node.js 18+
 - PostgreSQL 15+
-- Ollama (for AI features)
+- A Groq API key (for AI features): https://console.groq.com/keys
 
 ### Steps
 
@@ -104,19 +101,14 @@ cd ../backend && npm install
 
 # 3. Set up environment variables
 cp backend/.env.example backend/.env
-# Edit backend/.env with your PostgreSQL credentials and JWT secret
+# Edit backend/.env with your PostgreSQL credentials, JWT secret and GROQ_API_KEY
 
 # 4. Set up the database
 cd backend
 node scripts/migrate.js
 node scripts/seed.js
 
-# 5. Install and start Ollama (for AI features)
-# Download from https://ollama.com
-ollama pull phi3:mini
-ollama serve
-
-# 6. Start everything
+# 5. Start everything
 # Terminal 1 - Backend
 cd backend && npm run dev
 
@@ -126,7 +118,6 @@ cd frontend && npm run dev
 
 Frontend runs at http://localhost:5173
 Backend runs at http://localhost:3001
-Ollama runs at http://localhost:11434
 
 ---
 
@@ -142,7 +133,7 @@ Ollama runs at http://localhost:11434
 | GET | `/api/doctors` | No | List doctors with filters |
 | GET | `/api/doctors/specialties` | No | All specialties |
 | POST | `/api/ai/chat` | No | Send message to AI |
-| GET | `/api/ai/status` | No | Check if Ollama is running |
+| GET | `/api/ai/status` | No | Check if the AI service is configured |
 | POST | `/api/health/metrics` | Yes | Save health metric |
 | GET | `/api/health/metrics` | Yes | Get user metrics |
 | POST | `/api/appointments` | Yes | Book appointment |
@@ -162,16 +153,15 @@ Full schema in [docs/database.md](docs/database.md)
 
 ## AI Integration
 
-The AI assistant uses Ollama with the Phi-3 Mini model (3.8B parameters). It runs locally on the user's device. When the user sends a message:
+The AI assistant uses models hosted on Groq. When the user sends a message:
 
-1. Frontend sends message to backend proxy
-2. Backend forwards to local Ollama instance
-3. Ollama runs Phi-3 Mini inference
-4. Response is returned with Indian healthcare context
+1. Frontend sends message to the backend
+2. Backend adds the medical system prompt and calls Groq
+3. Response is returned with Indian healthcare context
 
-If Ollama is not running, the backend returns a graceful fallback message.
+If the AI is unavailable, the chat shows saved general guidance, clearly labelled as not being an AI answer.
 
-**Why local AI?** Medical queries are sensitive. Running the model locally means no patient data is sent to OpenAI, Google, or any third party. It also means no per-query API costs.
+**Privacy:** medical queries are sensitive, and chat messages and uploaded images are sent to Groq. The UI tells users this. Review Groq's data retention terms before handling real patient data.
 
 Full details in [docs/ai-integration.md](docs/ai-integration.md)
 
