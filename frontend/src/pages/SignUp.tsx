@@ -23,7 +23,7 @@ import {
   Search,
 } from 'lucide-react';
 
-const API_URL = import.meta.env.VITE_API_URL || 'https://healthcare-backend-tylz.onrender.com/api';
+const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3001/api';
 
 interface UnclaimedDoctor {
   id: number;
@@ -202,9 +202,9 @@ export const SignUp: React.FC = () => {
       if (result.success) {
         setSignUpSuccess(true);
 
-        // Redirect after 3 seconds
+        // Patients go straight to their health and emergency profile
         setTimeout(() => {
-          navigate('/');
+          navigate(formData.role === 'patient' ? '/profile#health-profile' : '/');
         }, 3000);
       } else {
         setErrors({ email: result.error || 'Unable to create account. This email may already be registered.' });
@@ -340,7 +340,7 @@ export const SignUp: React.FC = () => {
               Create Your Account
             </h1>
             <p className="text-lg text-neutral-600 dark:text-neutral-400 max-w-2xl mx-auto">
-              Join thousands of users managing their health with AI-powered tools
+              Book doctors, video consults and AI health tools in one place
             </p>
           </div>
 
@@ -638,11 +638,11 @@ export const SignUp: React.FC = () => {
                       />
                       <label htmlFor="agreeToTerms" className="text-sm text-neutral-700 dark:text-neutral-300">
                         I agree to the{' '}
-                        <a href="/terms" className="text-primary-600 hover:text-primary-700 font-medium">
+                        <a href="/terms" target="_blank" rel="noopener noreferrer" className="text-primary-600 hover:text-primary-700 font-medium">
                           Terms of Service
                         </a>
                         {' '}and{' '}
-                        <a href="/privacy" className="text-primary-600 hover:text-primary-700 font-medium">
+                        <a href="/privacy" target="_blank" rel="noopener noreferrer" className="text-primary-600 hover:text-primary-700 font-medium">
                           Privacy Policy
                         </a>
                         . I understand that my data will be used to provide personalized healthcare services.
@@ -714,7 +714,7 @@ export const SignUp: React.FC = () => {
                     <div>
                       <h4 className="font-medium text-neutral-900 dark:text-white">Secure & Private</h4>
                       <p className="text-sm text-neutral-600 dark:text-neutral-400">
-                        HIPAA-compliant data storage with end-to-end encryption
+                        Encrypted connections, and only you and your doctors can see your records
                       </p>
                     </div>
                   </div>
@@ -736,32 +736,32 @@ export const SignUp: React.FC = () => {
               {/* Security Badges */}
               <div className="grid grid-cols-2 gap-3">
                 <div className="p-4 rounded-xl bg-white dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 text-center">
-                  <div className="text-2xl font-bold text-primary-600">256-bit</div>
-                  <div className="text-xs text-neutral-600 dark:text-neutral-400">Encryption</div>
+                  <div className="text-2xl font-bold text-primary-600">HTTPS</div>
+                  <div className="text-xs text-neutral-600 dark:text-neutral-400">Encrypted connection</div>
                 </div>
                 <div className="p-4 rounded-xl bg-white dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 text-center">
-                  <div className="text-2xl font-bold text-primary-600">HIPAA</div>
-                  <div className="text-xs text-neutral-600 dark:text-neutral-400">Compliant</div>
+                  <div className="text-2xl font-bold text-primary-600">DPDP</div>
+                  <div className="text-xs text-neutral-600 dark:text-neutral-400">Follows India's data law</div>
                 </div>
               </div>
 
               {/* Stats */}
               <GlassCard className="p-6">
                 <h3 className="text-lg font-bold text-neutral-900 dark:text-white mb-4">
-                  Join Our Community
+                  Why HealthCare+
                 </h3>
                 <div className="grid grid-cols-3 gap-4 text-center">
                   <div>
-                    <div className="text-2xl font-bold text-primary-600">10K+</div>
-                    <div className="text-xs text-neutral-600 dark:text-neutral-400">Active Users</div>
+                    <div className="text-lg font-bold text-primary-600">Free</div>
+                    <div className="text-xs text-neutral-600 dark:text-neutral-400">to sign up</div>
                   </div>
                   <div>
-                    <div className="text-2xl font-bold text-primary-600">500+</div>
-                    <div className="text-xs text-neutral-600 dark:text-neutral-400">Doctors</div>
+                    <div className="text-lg font-bold text-primary-600">Video</div>
+                    <div className="text-xs text-neutral-600 dark:text-neutral-400">consults on Google Meet</div>
                   </div>
                   <div>
-                    <div className="text-2xl font-bold text-primary-600">98%</div>
-                    <div className="text-xs text-neutral-600 dark:text-neutral-400">Satisfaction</div>
+                    <div className="text-lg font-bold text-primary-600">AES-256</div>
+                    <div className="text-xs text-neutral-600 dark:text-neutral-400">encrypted health records</div>
                   </div>
                 </div>
               </GlassCard>
