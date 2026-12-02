@@ -16,11 +16,15 @@ try {
   const WaitTimeSample = require('../entities/WaitTimeSample.entity').WaitTimeSample;
   const User = require('../entities/User.entity').User;
   const NewsletterSubscriber = require('../entities/NewsletterSubscriber.entity').NewsletterSubscriber;
+  const AccessLog = require('../entities/AccessLog.entity').AccessLog;
+  const Review = require('../entities/Review.entity').Review;
+  const EmergencyAlert = require('../entities/EmergencyAlert.entity').EmergencyAlert;
+  const PlaceCache = require('../entities/PlaceCache.entity').PlaceCache;
 
   entities = [
     Doctor, Patient, Hospital, DoctorHospital, Bed,
     Appointment, Admission, Notification, DoctorAvailability,
-    WaitTimeSample, User, NewsletterSubscriber
+    WaitTimeSample, User, NewsletterSubscriber, AccessLog, Review, EmergencyAlert, PlaceCache
   ].filter(entity => entity !== undefined);
 
   console.log(`✅ Loaded ${entities.length} entities successfully`);
@@ -48,7 +52,11 @@ export const AppDataSource = new DataSource({
         database: process.env.DB_NAME || 'healthcare_db',
       }),
 
-  synchronize: true,
+  // Auto-creating/altering tables is handy locally but risky on live data:
+  // off in production unless DB_SYNCHRONIZE=true is set for a one-off update.
+  synchronize: process.env.DB_SYNCHRONIZE
+    ? process.env.DB_SYNCHRONIZE === 'true'
+    : process.env.NODE_ENV !== 'production',
   logging: false,
   entities: entities,
   migrations: [],
