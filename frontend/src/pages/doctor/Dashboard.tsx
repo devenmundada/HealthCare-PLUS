@@ -4,12 +4,13 @@ import { Container } from '../../components/layout/Container';
 import { GlassCard } from '../../components/layout/GlassCard';
 import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
+import JoinCallButton from '../../components/features/appointment/JoinCallButton';
 import { Calendar, Clock, Video, Phone, Mail, MapPin, Users, AlertTriangle, Check, X, Loader2 } from 'lucide-react';
 import axios from 'axios';
 import { useRealtime } from '../../contexts/RealtimeContext';
 import realtimeService from '../../services/realtime.service';
 
-const API_URL = import.meta.env.VITE_API_URL || 'https://healthcare-backend-tylz.onrender.com/api';
+const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3001/api';
 
 interface Appointment {
   id: number;
@@ -20,6 +21,7 @@ interface Appointment {
   appointmentType: string;
   status: string;
   meetingLink?: string;
+  duration?: number;
   symptoms?: string[];
 }
 
@@ -55,17 +57,27 @@ export const DoctorDashboard: React.FC = () => {
 
   const [isAcceptingPatients, setIsAcceptingPatients] = useState(true);
   const [togglingAvailability, setTogglingAvailability] = useState(false);
-  const [calendarConnected, setCalendarConnected] = useState(false);
   const [calendarBanner, setCalendarBanner] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
 
   // Settings modal states
   const [showSettingsModal, setShowSettingsModal] = useState(false);
   const [savingSettings, setSavingSettings] = useState(false);
-  const [doctorSettings, setDoctorSettings] = useState({
+  const [doctorSettings, setDoctorSettings] = useState<{
+    availableDays: string[];
+    availableHours: string;
+    consultationDuration: number;
+    weeklyHours: Record<string, string>;
+    daysOff: string[];
+  }>({
     availableDays: ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'],
     availableHours: '09:00-17:00',
-    consultationDuration: 30
+    consultationDuration: 30,
+    weeklyHours: {},
+    daysOff: [],
   });
+  const [newDayOff, setNewDayOff] = useState('');
+  const todayKey = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+  const upcomingDaysOff = doctorSettings.daysOff.filter((d) => d >= todayKey);
 
   const refetchDoctorProfile = useCallback(() => {
     if (!doctorId) return;
@@ -77,11 +89,12 @@ export const DoctorDashboard: React.FC = () => {
           setIsAcceptingPatients(d.isAcceptingPatients);
         }
         if (d) {
-          setCalendarConnected(!!d.googleCalendarConnected);
           setDoctorSettings({
             availableDays: d.availableDays || ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'],
             availableHours: d.availableHours || '09:00-17:00',
-            consultationDuration: d.consultationDuration || 30
+            consultationDuration: d.consultationDuration || 30,
+            weeklyHours: d.weeklyHours || {},
+            daysOff: d.daysOff || [],
           });
         }
       })
@@ -115,11 +128,6 @@ export const DoctorDashboard: React.FC = () => {
     window.history.replaceState({}, '', window.location.pathname);
   }, [refetchDoctorProfile]);
 
-  const connectGoogleCalendar = () => {
-    if (!doctorId) return;
-    window.location.href = `${API_URL}/auth/google/connect/${doctorId}`;
-  };
-
   const toggleAvailability = async () => {
     if (!doctorId) return;
     setTogglingAvailability(true);
@@ -139,12 +147,16 @@ export const DoctorDashboard: React.FC = () => {
     if (!doctorId) return;
     setSavingSettings(true);
     try {
-      await axios.patch(`${API_URL}/doctors/${doctorId}/availability`, doctorSettings);
+      // Only send hours for days the doctor actually works
+      const weeklyHours = Object.fromEntries(
+        Object.entries(doctorSettings.weeklyHours).filter(([day, h]) => doctorSettings.availableDays.includes(day) && h.trim())
+      );
+      await axios.patch(`${API_URL}/doctors/${doctorId}/availability`, { ...doctorSettings, weeklyHours });
       setShowSettingsModal(false);
       alert('Settings updated successfully!');
-    } catch (error) {
+    } catch (error: any) {
       console.error('Failed to save settings:', error);
-      alert("Couldn't save settings — please try again.");
+      alert(error?.response?.data?.error || "Couldn't save settings — please try again.");
     } finally {
       setSavingSettings(false);
     }
@@ -157,8 +169,11 @@ export const DoctorDashboard: React.FC = () => {
       if (response.data.success) {
         setAppointments(response.data.data);
       }
-    } catch (error) {
+    } catch (error: any) {
       console.error('Failed to fetch appointments:', error);
+      // e.g. "Your doctor account is waiting for approval by HealthCare+."
+      const msg = error?.response?.data?.error;
+      if (error?.response?.status === 403 && msg) setProfileError(msg);
     } finally {
       setLoading(false);
     }
@@ -182,10 +197,6 @@ export const DoctorDashboard: React.FC = () => {
       realtimeService.off('notification:new', onNotification);
     };
   }, [fetchAppointments]);
-
-  const handleStartMeeting = (meetingLink: string) => {
-    window.open(meetingLink, '_blank');
-  };
 
   const respondToAppointment = async (id: number, status: 'confirmed' | 'cancelled') => {
     setRespondingId(id);
@@ -254,17 +265,18 @@ export const DoctorDashboard: React.FC = () => {
             <h1 className="text-3xl md:text-4xl font-bold text-neutral-900 dark:text-white mb-1">
               Doctor Dashboard
             </h1>
-            <p className="text-neutral-500 dark:text-neutral-400">Welcome back, Dr. {user?.name}</p>
+            <p className="text-neutral-500 dark:text-neutral-400">Welcome back, {/^dr\.?\s/i.test(user?.name || '') ? user?.name : `Dr. ${user?.name || ''}`}</p>
           </div>
           <div className="flex items-center gap-3">
-            <Badge variant={calendarConnected ? 'success' : 'default'}>
-              {calendarConnected ? 'Google Calendar Connected' : 'Calendar Not Connected'}
-            </Badge>
-            {!calendarConnected && (
-              <Button variant="secondary" size="sm" disabled={!doctorId} onClick={connectGoogleCalendar} leftIcon={<Calendar className="w-4 h-4" />}>
-                Connect Google Calendar
-              </Button>
-            )}
+            {/* Every booking is created from the HealthCare+ Google account and
+                invites the doctor's email, so it lands in their own calendar
+                with the Meet link; no separate connection is needed. */}
+            <span
+              className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium bg-primary-50 text-primary-800 dark:bg-primary-900/30 dark:text-primary-200"
+              title="Each booking is sent as a Google Calendar invite (with the Meet link) to your email, so it shows in your own calendar automatically."
+            >
+              <Calendar className="w-3.5 h-3.5" /> Bookings arrive as calendar invites
+            </span>
             <Badge variant={isAcceptingPatients ? 'success' : 'default'}>
               {isAcceptingPatients ? 'Accepting Patients' : 'Unavailable'}
             </Badge>
@@ -484,11 +496,10 @@ export const DoctorDashboard: React.FC = () => {
                             </Button>
                           </>
                         )}
-                        {apt.appointmentType === 'online' && apt.meetingLink && (
-                          <Button size="sm" leftIcon={<Video className="w-4 h-4" />} className="rounded-xl shadow-md bg-emerald-600 hover:bg-emerald-700 text-white border-0" onClick={() => handleStartMeeting(apt.meetingLink!)}>
-                            Join Meeting
-                          </Button>
-                        )}
+                        <JoinCallButton
+                          appointment={apt}
+                          onLink={(link) => setAppointments((list) => list.map((x) => (x.id === apt.id ? { ...x, meetingLink: link } : x)))}
+                        />
                         <Button
                           variant="secondary"
                           size="sm"
@@ -512,51 +523,113 @@ export const DoctorDashboard: React.FC = () => {
       {/* Settings Modal */}
       {showSettingsModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50">
-          <div className="bg-white dark:bg-neutral-900 rounded-xl max-w-md w-full p-6 shadow-xl">
+          <div className="bg-white dark:bg-neutral-900 rounded-xl max-w-lg w-full p-6 shadow-xl max-h-[90vh] overflow-y-auto">
             <div className="flex justify-between items-center mb-6">
               <h3 className="text-xl font-bold">Doctor Settings</h3>
-              <button onClick={() => setShowSettingsModal(false)} className="text-neutral-500 hover:text-neutral-700">
+              <button onClick={() => setShowSettingsModal(false)} className="text-neutral-500 hover:text-neutral-700" aria-label="Close">
                 <X className="w-5 h-5" />
               </button>
             </div>
-            
-            <div className="space-y-4">
+
+            <div className="space-y-5">
               <div>
-                <label className="block text-sm font-medium mb-1">Available Days</label>
-                <div className="flex flex-wrap gap-2">
-                  {['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'].map(day => (
-                    <label key={day} className="flex items-center gap-1 cursor-pointer">
-                      <input 
-                        type="checkbox" 
-                        checked={doctorSettings.availableDays.includes(day)}
-                        onChange={(e) => {
-                          const newDays = e.target.checked 
-                            ? [...doctorSettings.availableDays, day]
-                            : doctorSettings.availableDays.filter(d => d !== day);
-                          setDoctorSettings({...doctorSettings, availableDays: newDays});
-                        }}
-                      />
-                      <span className="text-sm">{day.slice(0, 3)}</span>
-                    </label>
-                  ))}
-                </div>
+                <label className="block text-sm font-medium mb-1">Usual hours</label>
+                <input
+                  type="text"
+                  value={doctorSettings.availableHours}
+                  onChange={(e) => setDoctorSettings({ ...doctorSettings, availableHours: e.target.value })}
+                  placeholder="09:00-17:00"
+                  className="w-full p-2 border rounded-md dark:bg-neutral-800 dark:border-neutral-700"
+                />
+                <p className="text-xs text-neutral-500 mt-1">Add a break with a comma, e.g. 09:00-13:00, 14:00-18:00</p>
               </div>
 
               <div>
-                <label className="block text-sm font-medium mb-1">Available Hours (e.g. 09:00-17:00)</label>
-                <input 
-                  type="text" 
-                  value={doctorSettings.availableHours}
-                  onChange={(e) => setDoctorSettings({...doctorSettings, availableHours: e.target.value})}
-                  className="w-full p-2 border rounded-md dark:bg-neutral-800 dark:border-neutral-700"
-                />
+                <label className="block text-sm font-medium mb-2">Working days and their hours</label>
+                <div className="space-y-2">
+                  {['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'].map((day) => {
+                    const works = doctorSettings.availableDays.includes(day);
+                    return (
+                      <div key={day} className="flex items-center gap-3">
+                        <label className="flex items-center gap-2 w-28 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={works}
+                            onChange={(e) => {
+                              const newDays = e.target.checked
+                                ? [...doctorSettings.availableDays, day]
+                                : doctorSettings.availableDays.filter((d) => d !== day);
+                              setDoctorSettings({ ...doctorSettings, availableDays: newDays });
+                            }}
+                          />
+                          <span className="text-sm">{day}</span>
+                        </label>
+                        <input
+                          type="text"
+                          disabled={!works}
+                          value={doctorSettings.weeklyHours[day] || ''}
+                          onChange={(e) => setDoctorSettings({ ...doctorSettings, weeklyHours: { ...doctorSettings.weeklyHours, [day]: e.target.value } })}
+                          placeholder={works ? `Usual (${doctorSettings.availableHours || '09:00-17:00'})` : 'Off'}
+                          aria-label={`Hours on ${day}`}
+                          className="flex-1 min-w-0 p-1.5 text-sm border rounded-md dark:bg-neutral-800 dark:border-neutral-700 disabled:opacity-50"
+                        />
+                      </div>
+                    );
+                  })}
+                </div>
+                <p className="text-xs text-neutral-500 mt-1">Leave a day blank to use your usual hours.</p>
+              </div>
+
+              <div>
+                <label className="block text-sm font-medium mb-1">Days off (holidays, leave)</label>
+                <div className="flex gap-2">
+                  <input
+                    type="date"
+                    value={newDayOff}
+                    min={todayKey}
+                    onChange={(e) => setNewDayOff(e.target.value)}
+                    className="flex-1 min-w-0 p-2 border rounded-md dark:bg-neutral-800 dark:border-neutral-700"
+                    aria-label="Day off"
+                  />
+                  <Button
+                    variant="secondary"
+                    disabled={!newDayOff}
+                    onClick={() => {
+                      if (!newDayOff || doctorSettings.daysOff.includes(newDayOff)) return;
+                      setDoctorSettings({ ...doctorSettings, daysOff: [...doctorSettings.daysOff, newDayOff].sort() });
+                      setNewDayOff('');
+                    }}
+                  >
+                    Add
+                  </Button>
+                </div>
+                {upcomingDaysOff.length > 0 ? (
+                  <div className="flex flex-wrap gap-2 mt-2">
+                    {upcomingDaysOff.map((d) => (
+                      <span key={d} className="inline-flex items-center gap-1 px-2 py-1 rounded-full bg-primary-50 dark:bg-primary-900/30 text-primary-800 dark:text-primary-200 text-xs">
+                        {new Date(`${d}T00:00:00`).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })}
+                        <button
+                          type="button"
+                          onClick={() => setDoctorSettings({ ...doctorSettings, daysOff: doctorSettings.daysOff.filter((x) => x !== d) })}
+                          aria-label={`Remove ${d}`}
+                          className="hover:text-red-600"
+                        >
+                          <X className="w-3 h-3" />
+                        </button>
+                      </span>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="text-xs text-neutral-500 mt-1">No days off planned.</p>
+                )}
+                <p className="text-xs text-neutral-500 mt-1">Patients can't book you on these days. Bookings already made stay; cancel them from your appointments if needed.</p>
               </div>
 
               <div>
                 <label className="block text-sm font-medium mb-1">Slot Duration (minutes)</label>
-                <select 
+                <select
                   value={doctorSettings.consultationDuration}
-                  onChange={(e) => setDoctorSettings({...doctorSettings, consultationDuration: Number(e.target.value)})}
+                  onChange={(e) => setDoctorSettings({ ...doctorSettings, consultationDuration: Number(e.target.value) })}
                   className="w-full p-2 border rounded-md dark:bg-neutral-800 dark:border-neutral-700"
                 >
                   <option value={15}>15 minutes</option>

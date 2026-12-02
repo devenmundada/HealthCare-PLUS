@@ -38,7 +38,8 @@ interface Doctor {
   subSpecialty?: string;
   qualifications: string[];
   experience: number;
-  rating: number;
+  /** Average of real patient reviews; null until the first review */
+  rating: number | null;
   totalRatings: number;
   consultationFee: number;
   languages: string[];
@@ -56,8 +57,9 @@ interface Doctor {
     days: string[];
     hours: string;
   };
-  successRate: number;
-  responseTime: string;
+  patientCount: number;
+  slotMinutes: number;
+  phone?: string;
   verified: boolean;
   photoUrl: string;
   bio: string;
@@ -96,13 +98,9 @@ export const Doctors: React.FC = () => {
   const [showBookingModal, setShowBookingModal] = useState(false);
   const [revealedPhones, setRevealedPhones] = useState<Record<string, string>>({});
 
-  const handleCallClinic = (doctorId: string) => {
-    if (!revealedPhones[doctorId]) {
-      const prefix = ['9', '8', '7'][Math.floor(Math.random() * 3)];
-      const number = prefix + Math.floor(100000000 + Math.random() * 900000000).toString();
-      const formatted = `+91 ${number.substring(0, 5)} ${number.substring(5)}`;
-      setRevealedPhones(prev => ({ ...prev, [doctorId]: formatted }));
-    }
+  // Reveal the clinic number stored for this doctor (never a made-up number)
+  const handleCallClinic = (doctor: Doctor) => {
+    if (doctor.phone) setRevealedPhones(prev => ({ ...prev, [doctor.id]: doctor.phone! }));
   };
 
   const [specialties, setSpecialties] = useState<string[]>([
@@ -140,7 +138,7 @@ export const Doctors: React.FC = () => {
             subSpecialty: doc.subSpecialty,
             qualifications: doc.qualification || [],
             experience: doc.experienceYears || doc.experience_years || 0,
-            rating: doc.rating || 4.5,
+            rating: doc.rating != null && Number(doc.reviewCount ?? doc.review_count) > 0 ? Number(doc.rating) : null,
             totalRatings: doc.reviewCount || doc.review_count || 0,
             consultationFee: doc.consultationFee || doc.consultation_fee || 0,
             languages: doc.languages || ['English', 'Hindi'],
@@ -155,11 +153,13 @@ export const Doctors: React.FC = () => {
               distance: ''
             },
             schedule: {
-              days: doc.available_days || ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'],
-              hours: doc.available_hours || '9:00 AM - 5:00 PM'
+              days: doc.availableDays || doc.available_days || ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'],
+              hours: doc.availableHours || doc.available_hours || '9:00 AM - 5:00 PM'
             },
-            successRate: 95,
-            responseTime: 'Under 2 hours',
+            // Real numbers from the database (no invented success rates)
+            patientCount: doc.patientCount || doc.patient_count || 0,
+            slotMinutes: doc.consultationDuration || 30,
+            phone: doc.phone || undefined,
             verified: doc.is_verified !== false,
             photoUrl: doc.profileImageUrl || doc.profile_image_url || `https://ui-avatars.com/api/?name=${doc.name}&background=00C2CB&color=fff&size=128`,
             bio: doc.bio || 'Experienced healthcare professional providing quality medical care.',
@@ -222,15 +222,18 @@ export const Doctors: React.FC = () => {
 
     return matchesSearch && matchesSpecialty && matchesOnline && matchesEmergency;
   }).sort((a, b) => {
-    if (sortBy === 'rating') return b.rating - a.rating;
+    if (sortBy === 'rating') return (b.rating ?? 0) - (a.rating ?? 0);
     if (sortBy === 'experience') return b.experience - a.experience;
     return a.consultationFee - b.consultationFee;
   });
 
-  const handleBookAppointment = (doctorId: string) => {
+  const [bookingMode, setBookingMode] = useState<'online' | 'offline'>('offline');
+
+  const handleBookAppointment = (doctorId: string, mode: 'online' | 'offline' = 'offline') => {
     const doctor = doctors.find(d => d.id === doctorId);
     if (doctor) {
       setSelectedDoctor(doctor);
+      setBookingMode(mode);
       setShowBookingModal(true);
     }
   };
@@ -400,10 +403,16 @@ export const Doctors: React.FC = () => {
 
                         <div className="flex items-center justify-center mb-4">
                           <Star className="w-4 h-4 text-yellow-500 fill-current" />
-                          <span className="ml-1 font-bold">{doctor.rating}</span>
-                          <span className="ml-2 text-sm text-neutral-500">
-                            ({doctor.totalRatings} reviews)
-                          </span>
+                          {doctor.rating != null ? (
+                            <>
+                              <span className="ml-1 font-bold">{doctor.rating.toFixed(1)}</span>
+                              <span className="ml-2 text-sm text-neutral-500">
+                                ({doctor.totalRatings} {doctor.totalRatings === 1 ? 'review' : 'reviews'})
+                              </span>
+                            </>
+                          ) : (
+                            <span className="ml-1 text-sm text-neutral-500">New: no reviews yet</span>
+                          )}
                         </div>
 
                         {doctor.verified && (
@@ -442,12 +451,12 @@ export const Doctors: React.FC = () => {
                               <span className="font-medium">{doctor.experience} {t('doctors_page.years')}</span>
                             </div>
                             <div className="flex items-center justify-between">
-                              <span className="text-sm">{t('doctors_page.success_rate')}</span>
-                              <span className="font-medium text-green-600">{doctor.successRate}%</span>
+                              <span className="text-sm">{t('doctors_page.patients_treated', 'Patients treated')}</span>
+                              <span className="font-medium text-green-600">{doctor.patientCount ? doctor.patientCount.toLocaleString('en-IN') + '+' : '—'}</span>
                             </div>
                             <div className="flex items-center justify-between">
-                              <span className="text-sm">{t('doctors_page.response_time')}</span>
-                              <span className="font-medium">{doctor.responseTime}</span>
+                              <span className="text-sm">{t('doctors_page.consultation_length', 'Consultation')}</span>
+                              <span className="font-medium">{doctor.slotMinutes} min</span>
                             </div>
                           </div>
                         </div>
@@ -482,12 +491,26 @@ export const Doctors: React.FC = () => {
                         <h4 className="text-sm font-medium text-neutral-600 dark:text-neutral-400 mb-2">{t('doctors_page.consultation_options')}</h4>
                         <div className="flex flex-wrap gap-2">
                           {doctor.availability.online && (
-                            <Badge variant="outline" className="flex items-center">
-                              <Video className="w-3 h-3 mr-1" />{t('doctors_page.video_consult')}</Badge>
+                            <button
+                              type="button"
+                              onClick={() => handleBookAppointment(doctor.id, 'online')}
+                              title="Book an online video consultation"
+                              className="rounded-full focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
+                            >
+                              <Badge variant="outline" className="flex items-center cursor-pointer hover:border-primary-500">
+                                <Video className="w-3 h-3 mr-1" />{t('doctors_page.video_consult')}</Badge>
+                            </button>
                           )}
                           {doctor.availability.inPerson && (
-                            <Badge variant="outline" className="flex items-center">
-                              <Users className="w-3 h-3 mr-1" />{t('doctors_page.in_person')}</Badge>
+                            <button
+                              type="button"
+                              onClick={() => handleBookAppointment(doctor.id, 'offline')}
+                              title="Book an in-clinic visit"
+                              className="rounded-full focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
+                            >
+                              <Badge variant="outline" className="flex items-center cursor-pointer hover:border-primary-500">
+                                <Users className="w-3 h-3 mr-1" />{t('doctors_page.in_person')}</Badge>
+                            </button>
                           )}
                           {doctor.availability.emergency && (
                             <Badge variant="error" className="flex items-center">
@@ -529,10 +552,10 @@ export const Doctors: React.FC = () => {
                         >
                           {t('doctors_page.book_appointment')}
                         </Button>
-                        {!revealedPhones[doctor.id] ? (
+                        {!doctor.phone ? null : !revealedPhones[doctor.id] ? (
                           <Button
                             variant="secondary"
-                            onClick={() => handleCallClinic(doctor.id)}
+                            onClick={() => handleCallClinic(doctor)}
                             leftIcon={<Phone className="w-4 h-4" />}
                             className="w-full whitespace-nowrap justify-center"
                           >
@@ -540,7 +563,7 @@ export const Doctors: React.FC = () => {
                           </Button>
                         ) : (
                           <a
-                            href={`tel:${revealedPhones[doctor.id].replace(/\s/g, '')}`}
+                            href={`tel:${revealedPhones[doctor.id].replace(/[^\d+]/g, '')}`}
                             className="w-full flex items-center justify-center px-4 py-2.5 bg-green-50 dark:bg-green-900/20 text-green-700 dark:text-green-400 font-semibold rounded-xl border border-green-200 dark:border-green-800/50 hover:bg-green-100 dark:hover:bg-green-900/40 transition-colors whitespace-nowrap gap-2"
                           >
                             <Phone className="w-4 h-4" />
@@ -597,17 +620,20 @@ export const Doctors: React.FC = () => {
             <div className="mt-12 grid grid-cols-1 md:grid-cols-4 gap-6">
               <Card className="text-center p-6">
                 <div className="text-3xl font-bold text-primary-600 mb-2">
-                  {doctors.length}+
+                  {doctors.length}
                 </div>
                 <div className="text-sm text-neutral-600 dark:text-neutral-400">{t('doctors_page.verified_doctors')}</div>
               </Card>
               <Card className="text-center p-6">
                 <div className="text-3xl font-bold text-primary-600 mb-2">
-                  {doctors.length > 0
-                    ? Math.round(doctors.reduce((sum, doc) => sum + doc.rating, 0) / doctors.length * 20)
-                    : 98}%
+                  {(() => {
+                    // Only real reviews count; no number until patients have rated visits
+                    const rated = doctors.filter((d) => d.rating != null && d.totalRatings > 0);
+                    const n = rated.reduce((sum, d) => sum + d.totalRatings, 0);
+                    return n > 0 ? `${(rated.reduce((sum, d) => sum + (d.rating as number) * d.totalRatings, 0) / n).toFixed(1)} ★` : '—';
+                  })()}
                 </div>
-                <div className="text-sm text-neutral-600 dark:text-neutral-400">{t('doctors_page.patient_satisfaction')}</div>
+                <div className="text-sm text-neutral-600 dark:text-neutral-400">{t('doctors_page.average_rating', 'Average patient rating')}</div>
               </Card>
               <Card className="text-center p-6">
                 <div className="text-3xl font-bold text-primary-600 mb-2">
@@ -629,6 +655,7 @@ export const Doctors: React.FC = () => {
           <AppointmentBookingModal
             isOpen={showBookingModal}
             selectedDoctor={selectedDoctor}
+            initialMode={bookingMode}
             onClose={() => {
               setShowBookingModal(false);
               setSelectedDoctor(null);
