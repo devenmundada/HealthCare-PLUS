@@ -2,7 +2,7 @@
 
 ## Overview
 
-Healthcare+ is a monorepo with three main parts: a React frontend, a Node.js/Express backend, and a PostgreSQL database. The AI assistant is handled by Ollama running locally on the user's machine.
+Healthcare+ is a monorepo with three main parts: a React frontend, a Node.js/Express backend, and a PostgreSQL database. The AI assistant is handled by Groq, a hosted model API, which the backend calls.
 
 ## Folder Structure
 HealthCare-PLUS/
@@ -27,7 +27,7 @@ sequenceDiagram
     participant Frontend
     participant Backend
     participant PostgreSQL
-    participant Ollama
+    participant Groq
 
     User->>Frontend: Searches hospitals in Mumbai
     Frontend->>Backend: GET /api/india/hospitals/city/Mumbai
@@ -38,16 +38,16 @@ sequenceDiagram
 
     User->>Frontend: Asks AI about headache
     Frontend->>Backend: POST /api/ai/chat
-    Backend->>Ollama: POST /api/generate (localhost:11434)
-    Ollama-->>Backend: AI response text
+    Backend->>Groq: POST /openai/v1/chat/completions
+    Groq-->>Backend: AI response text
     Backend-->>Frontend: Formatted response
     Frontend-->>User: Renders markdown response
 ```
 
 ## Key Design Decisions
 
-**Why Ollama instead of OpenAI?**
-Medical queries are sensitive. Local inference means zero data leaves the user's machine. It also eliminates per-query API costs which would be prohibitive at scale.
+**Why hosted AI instead of local Ollama?**
+A deployed site can't reach Ollama on a user's machine through the backend, and most users won't install it. A hosted API works for everyone with no setup. The trade-off is that medical queries are sent to a third party, so the UI says so, and the key stays on the backend.
 
 **Why PostgreSQL instead of MongoDB?**
 Hospital and doctor data has clear relational structure. Foreign keys enforce data integrity between appointments, doctors, and hospitals. PostgreSQL also handles Indian address data (pincodes, states) cleanly.

@@ -118,7 +118,7 @@ Response:
 ```
 
 ### GET /api/ai/status
-Check if Ollama is running and which models are available.
+Check whether the AI service is configured on the server.
 
 ---
 
