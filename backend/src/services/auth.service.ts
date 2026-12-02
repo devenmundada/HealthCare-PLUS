@@ -6,6 +6,7 @@ import { Hospital } from '../entities/Hospital.entity';
 import { CreateUserDto, LoginDto, AuthResponse, JwtPayload, User as UserType } from '../types/auth.types';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
+import { getJwtSecret } from '../config/secrets';
 
 export class AuthService {
   private userRepository = AppDataSource.getRepository(User);
@@ -27,6 +28,14 @@ export class AuthService {
         };
       }
 
+      // Admin accounts are never created by sign-up (use `npm run make-admin`).
+      // Doctor and hospital accounts start unverified: they get access to other
+      // people's records only after an admin approves them.
+      const role = userData.role || 'patient';
+      if (!['patient', 'doctor', 'hospital'].includes(role)) {
+        return { success: false, error: 'Choose patient, doctor or hospital as the account type.' };
+      }
+
       // Hash password
       const hashedPassword = await bcrypt.hash(userData.password, 10);
 
@@ -36,8 +45,8 @@ export class AuthService {
         email: userData.email,
         phone: userData.phone,
         password: hashedPassword,
-        role: userData.role || 'patient',
-        isVerified: true // Auto-verify for now (add email verification later)
+        role,
+        isVerified: role === 'patient'
       });
 
       await this.userRepository.save(user);
@@ -67,9 +76,10 @@ export class AuthService {
           if (doctor.userId) {
             throw new Error('This doctor profile has already been claimed by another account');
           }
+          // Link only. The profile's email and phone (where booking emails go)
+          // switch to this account when an admin approves it, so an unapproved
+          // sign-up cannot receive a real doctor's patient emails.
           doctor.userId = user.id;
-          doctor.email = user.email;
-          doctor.phone = user.phone;
           await this.doctorRepository.save(doctor);
         } else {
           const doctor = this.doctorRepository.create({
@@ -129,8 +139,6 @@ export class AuthService {
           // explicit role type narrowing:
           role: (user.role as 'patient' | 'doctor' | 'admin' | 'hospital'),
           isVerified: user.isVerified,
-          verificationToken: user.verificationToken ?? undefined,
-          resetToken: user.resetToken ?? undefined,
           createdAt: user.createdAt,
           updatedAt: user.updatedAt
         },
@@ -182,8 +190,6 @@ export class AuthService {
         phone: user.phone,
         role: (user.role as 'patient' | 'doctor' | 'admin' | 'hospital'),
         isVerified: user.isVerified,
-        verificationToken: user.verificationToken ?? undefined,
-        resetToken: user.resetToken ?? undefined,
         createdAt: user.createdAt,
         updatedAt: user.updatedAt,
       };
@@ -224,8 +230,6 @@ export class AuthService {
         phone: user.phone,
         role: (user.role as 'patient' | 'doctor' | 'admin' | 'hospital'),
         isVerified: user.isVerified,
-        verificationToken: user.verificationToken ?? undefined,
-        resetToken: user.resetToken ?? undefined,
         createdAt: user.createdAt,
         updatedAt: user.updatedAt,
       };
@@ -250,13 +254,13 @@ export class AuthService {
       role: user.role
     };
 
-    const secret = process.env.JWT_SECRET || 'your-secret-key-change-this';
+    const secret = getJwtSecret();
     return jwt.sign(payload, secret, { expiresIn: '7d' });
   }
 
   verifyToken(token: string): JwtPayload | null {
     try {
-      const secret = process.env.JWT_SECRET || 'your-secret-key-change-this';
+      const secret = getJwtSecret();
       return jwt.verify(token, secret) as JwtPayload;
     } catch (error) {
       return null;
