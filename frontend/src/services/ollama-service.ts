@@ -1,7 +1,11 @@
 import axios from 'axios';
 
 const OLLAMA_BASE_URL = 'http://localhost:11434/api';
-const BACKEND_API_URL = import.meta.env.VITE_API_URL || 'https://healthcare-backend-tylz.onrender.com/api';
+const BACKEND_API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3001/api';
+// The backend's hosted AI handles production traffic. Calling Ollama directly
+// from the browser is only meaningful on a developer's own machine.
+const DIRECT_OLLAMA_ENABLED = import.meta.env.DEV;
+const OFFLINE_NOTICE = '**⚠️ AI assistant unavailable.** This is saved general guidance, not an AI answer to your question.';
 
 export interface OllamaResponse {
   model: string;
@@ -41,7 +45,8 @@ class OllamaService {
       // First check backend proxy
       if (this.useProxy) {
         try {
-          const proxyStatus = await axios.get(`${BACKEND_API_URL}/ai/status`, { timeout: 3000 });
+          // Generous timeout: a free-tier backend can take a while to wake up
+          const proxyStatus = await axios.get(`${BACKEND_API_URL}/ai/status`, { timeout: 10000 });
           if (proxyStatus.data.available) {
             this.isAvailable = true;
             console.log('✅ Backend AI proxy is available');
@@ -50,6 +55,11 @@ class OllamaService {
         } catch (proxyError) {
           console.log('Backend proxy not available, checking direct Ollama...');
         }
+      }
+
+      if (!DIRECT_OLLAMA_ENABLED) {
+        this.isAvailable = false;
+        return false;
       }
 
       // Fallback to direct Ollama check
@@ -79,7 +89,7 @@ class OllamaService {
       }
 
       // Try direct Ollama connection
-      if (this.isAvailable) {
+      if (DIRECT_OLLAMA_ENABLED && this.isAvailable) {
         try {
           const directResponse = await this.generateDirect(prompt, medicalContext);
           console.log('Generated via direct Ollama');
@@ -90,11 +100,16 @@ class OllamaService {
       }
 
       // Fallback to predefined responses
-      return this.fallbackResponse(prompt);
+      return this.labelledFallback(prompt);
     } catch (error) {
       console.error('All AI generation methods failed:', error);
-      return this.fallbackResponse(prompt);
+      return this.labelledFallback(prompt);
     }
+  }
+
+  // Saved guidance must never pass as a live AI answer
+  private labelledFallback(prompt: string): string {
+    return `${OFFLINE_NOTICE}\n\n${this.fallbackResponse(prompt)}`;
   }
 
   // Generate using backend proxy
@@ -103,9 +118,9 @@ class OllamaService {
       const response = await axios.post(`${BACKEND_API_URL}/ai/chat`, {
         message: prompt
       }, {
-        timeout: 30000
+        timeout: 60000
       });
-      
+
       if (response.data.success) {
         return this.formatMedicalResponse(response.data.response);
       } else {
@@ -149,7 +164,7 @@ class OllamaService {
   }
 
   private addMedicalContext(prompt: string): string {
-    return `You are Healthcare+ AI Assistant, a certified medical AI assistant for Indian users. Provide accurate, helpful, and safe medical information.
+    return `You are Healthcare+ AI Assistant, a medical information assistant for Indian users. You are not a doctor. Provide accurate, helpful, and safe medical information.
 
 IMPORTANT DISCLAIMER: I am an AI assistant and not a substitute for professional medical advice. Always consult with qualified healthcare providers for medical concerns.
 
