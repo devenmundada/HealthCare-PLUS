@@ -235,7 +235,7 @@ export const Chat: React.FC = () => {
                         <div className="flex items-center gap-2 px-4 py-2 bg-white dark:bg-neutral-800 rounded-full shadow-sm">
                             <Shield className="w-4 h-4 text-blue-500" />
                             <span className="text-sm font-medium text-neutral-700 dark:text-neutral-300">
-                                100% Private & Secure
+                                Processed by Groq AI
                             </span>
                         </div>
                         <div className="flex items-center gap-2 px-4 py-2 bg-white dark:bg-neutral-800 rounded-full shadow-sm">
@@ -297,7 +297,7 @@ export const Chat: React.FC = () => {
                                                 AI Health Assistant
                                             </h3>
                                             <p className="text-xs text-neutral-500 dark:text-neutral-400">
-                                                Powered by {isOllamaAvailable ? 'Phi-3 Mini AI' : 'Healthcare Knowledge Base'}
+                                                Powered by {isOllamaAvailable ? 'hosted AI' : 'Healthcare Knowledge Base'}
                                             </p>
                                         </div>
                                     </div>
@@ -519,8 +519,8 @@ export const Chat: React.FC = () => {
                         {[
                             {
                                 icon: '🔒',
-                                title: '100% Private',
-                                description: 'Your health data stays on your device. No cloud storage.'
+                                title: 'Privacy Notice',
+                                description: 'Your messages are sent to our AI provider, Groq, to generate replies. Avoid sharing names or ID numbers.'
                             },
                             {
                                 icon: '⚡',
