@@ -12,6 +12,8 @@ import { Home } from "./pages/Home";
 import { Login } from './pages/Login';
 import MapPrediction from './pages/MapPrediction';
 import { SignUp } from './pages/SignUp';
+import ForgotPassword from './pages/ForgotPassword';
+import ResetPassword from './pages/ResetPassword';
 import './styles/globals.css';
 import { Profile } from './pages/Profile';
 import ProtectedRoute from './components/auth/ProtectedRoute';
@@ -21,6 +23,9 @@ import { Dashboard } from './pages/Dashboard';
 import { BedStatusProvider } from './contexts/BedStatusContext';
 import DoctorDashboard from './pages/doctor/Dashboard';
 import PatientPortal from './pages/patient/Portal';
+import Emergency from './pages/Emergency';
+import Privacy from './pages/legal/Privacy';
+import Terms from './pages/legal/Terms';
 
 const NotFound = () => (
   <div className="min-h-screen flex items-center justify-center">
@@ -48,6 +53,8 @@ function App() {
               {/* Auth Routes */}
               <Route path="login" element={<Login />} />
               <Route path="signup" element={<SignUp />} />
+              <Route path="forgot-password" element={<ForgotPassword />} />
+              <Route path="reset-password" element={<ResetPassword />} />
               <Route path="profile" element={<ProtectedRoute><Profile /></ProtectedRoute>} />
               <Route path="/chat-test" element={<ChatPublic />} />
 
@@ -56,10 +63,13 @@ function App() {
               <Route path="analysis" element={<ImageAnalysis />} />
               <Route path="map-prediction" element={<MapPrediction />} />
               <Route path="health-assessment" element={<HealthAssessment />} />
+              <Route path="emergency" element={<Emergency />} />
+              <Route path="privacy" element={<Privacy />} />
+              <Route path="terms" element={<Terms />} />
               
               {/* Protected Routes */}
               <Route path="dashboard" element={
-                <ProtectedRoute allowedRoles={['hospital']}>
+                <ProtectedRoute allowedRoles={['hospital', 'admin']}>
                   <BedStatusProvider>
                     <Dashboard />
                   </BedStatusProvider>
