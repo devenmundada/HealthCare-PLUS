@@ -5,7 +5,7 @@
 Working:
 - Hospital search and map (50+ real Indian hospitals)
 - Doctor directory (15+ specialists)
-- AI chat assistant (Ollama + Phi-3 Mini)
+- AI chat assistant (hosted on Groq)
 - JWT authentication
 - Dark/light mode
 
@@ -33,7 +33,6 @@ In progress:
 - React Native mobile app (iOS + Android)
 - 500+ hospitals across all Indian states
 - 500+ verified doctors
-- Cloud-hosted AI option (no local Ollama required)
 - Corporate health plans (B2B)
 
 ## Not Planned (Explicit Non-Goals)
