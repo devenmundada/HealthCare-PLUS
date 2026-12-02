@@ -36,7 +36,7 @@ const navigationItems = [
     { nameKey: 'doctors', href: '/doctors', icon: Users },
     { nameKey: 'mapPrediction', href: '/map-prediction', icon: Map },
     { nameKey: 'about', href: '/about', icon: Info },
-    { nameKey: 'emergency', href: 'tel:911', icon: AlertTriangle, isExternal: true },
+    { nameKey: 'emergency', href: '/emergency', icon: AlertTriangle },
 ];
 
 export const Navigation: React.FC = () => {
@@ -63,14 +63,14 @@ export const Navigation: React.FC = () => {
         '/dashboard';
     const dashboardLabel =
         user?.role === 'doctor' ? 'My Appointments' :
-        user?.role === 'hospital' ? 'Command Center' :
+        user?.role === 'hospital' || user?.role === 'admin' ? 'Command Center' :
         'Appointments';
 
     // Command Center is hospital-only — hide it from patients/doctors/
     // logged-out visitors instead of showing a link that just bounces them
     // straight back out via the role redirect.
     const visibleNavigation = navigationItems.filter(
-        (item) => item.nameKey !== 'commandCenter' || user?.role === 'hospital'
+        (item) => item.nameKey !== 'commandCenter' || user?.role === 'hospital' || user?.role === 'admin'
     );
 
     // Apply + persist whenever darkMode changes, including the very first
@@ -102,14 +102,9 @@ export const Navigation: React.FC = () => {
         setIsMenuOpen(false);
     };
 
-    // Handle emergency call with confirmation
+    // Open the emergency page (SOS, nearest hospital, family alerts, call 112)
     const handleEmergencyCall = () => {
-        const confirmCall = window.confirm(
-            t('navigation.emergencyConfirm')
-        );
-        if (confirmCall) {
-            window.location.href = 'tel:911';
-        }
+        navigate('/emergency');
         setIsMenuOpen(false);
     };
 
@@ -136,14 +131,14 @@ export const Navigation: React.FC = () => {
                     </div>
 
                     {/* Desktop Navigation */}
-                    <div className="hidden md:flex items-center space-x-1">
+                    <div className="hidden xl:flex items-center space-x-1">
                         {visibleNavigation.map((item) => (
                             <NavLink
                                 key={item.nameKey}
                                 to={item.href}
                                 className={({ isActive }) => getNavLinkClassName(isActive)}
                             >
-                                <item.icon className="w-4 h-4 mr-2" />
+                                <item.icon className="hidden 2xl:inline w-4 h-4 mr-2" />
                                 {t(`navigation.${item.nameKey}`)}
                             </NavLink>
                         ))}
@@ -269,7 +264,7 @@ export const Navigation: React.FC = () => {
                         {/* Mobile menu button */}
                         <button
                             onClick={() => setIsMenuOpen(!isMenuOpen)}
-                            className="md:hidden p-2 rounded-lg text-neutral-600 hover:bg-neutral-100 dark:text-neutral-300 dark:hover:bg-neutral-800"
+                            className="xl:hidden p-2 rounded-lg text-neutral-600 hover:bg-neutral-100 dark:text-neutral-300 dark:hover:bg-neutral-800"
                             aria-label="Toggle menu"
                         >
                             {isMenuOpen ? (
@@ -283,7 +278,7 @@ export const Navigation: React.FC = () => {
 
                 {/* Mobile menu */}
                 {isMenuOpen && (
-                    <div className="md:hidden border-t border-neutral-200 dark:border-neutral-800 mt-2 pt-2 pb-3">
+                    <div className="xl:hidden border-t border-neutral-200 dark:border-neutral-800 mt-2 pt-2 pb-3">
                         <div className="px-2 space-y-1">
                             {/* Navigation links */}
                             {visibleNavigation.map((item) => (
