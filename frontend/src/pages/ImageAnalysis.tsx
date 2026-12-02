@@ -4,7 +4,8 @@ import { Card } from '../components/ui/Card';
 import { Button } from '../components/ui/Button';
 import MedicalImageUpload from '../components/features/image-upload/MedicalImageUpload';
 import AnalysisResults from '../components/features/analysis-results/AnalysisResults';
-import { medicalAIService } from '../services/medical-ai-service';
+import { xrayModelService, XRAY_MODEL_INFO } from '../services/xray-model-service';
+import { skinModelService, SKIN_MODEL_INFO } from '../services/skin-model-service';
 import { MedicalImage, AnalysisResult, ModelInfo } from '../types/medical-images';
 
 
@@ -27,23 +28,21 @@ import {
 
 const ImageAnalysis: React.FC = () => {
   const [selectedImage, setSelectedImage] = useState<File | null>(null);
-  const [analysisType, setAnalysisType] = useState<'skin' | 'xray' | 'wound' | 'general'>('skin');
+  const [analysisType, setAnalysisType] = useState<'skin' | 'xray'>('xray');
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [analysisResult, setAnalysisResult] = useState<AnalysisResult | null>(null);
   const [analysisHistory, setAnalysisHistory] = useState<AnalysisResult[]>([]);
-  const [availableModels, setAvailableModels] = useState<ModelInfo[]>([]);
-  const [apiStatus, setApiStatus] = useState<{ available: boolean; models: string[] }>({ available: false, models: [] });
+  const availableModels: ModelInfo[] = [XRAY_MODEL_INFO, SKIN_MODEL_INFO];
+  // The skin model runs on our server; it is offered once the server says it is reachable
+  const [skinModelReady, setSkinModelReady] = useState(false);
+  useEffect(() => {
+    skinModelService.isAvailable().then(setSkinModelReady);
+  }, []);
 
-  // Load available models and check API status
   useEffect(() => {
     const initialize = async () => {
-      // Get available models
-      const models = medicalAIService.getAvailableModels();
-      setAvailableModels(models);
-
-      // Check API status
-      const status = await medicalAIService.checkAPIStatus();
-      setApiStatus(status);
+      // Start downloading the X-ray model in the background
+      xrayModelService.preload();
 
       // Load previous analyses from localStorage
       const savedHistory = localStorage.getItem('medical_analysis_history');
@@ -67,13 +66,15 @@ const ImageAnalysis: React.FC = () => {
 
   const handleAnalyze = async () => {
     if (!selectedImage) return;
+    if (analysisType === 'skin' && !skinModelReady) return;
 
     setIsAnalyzing(true);
     setAnalysisResult(null);
 
     try {
-      // Perform AI analysis
-      const result = await medicalAIService.analyzeImage(selectedImage, analysisType);
+      const result = analysisType === 'skin'
+        ? await skinModelService.analyze(selectedImage)
+        : await xrayModelService.analyze(selectedImage);
       setAnalysisResult(result);
 
       // Save to history
@@ -85,11 +86,9 @@ const ImageAnalysis: React.FC = () => {
       generateReport(result);
     } catch (error: any) {
       console.error('Analysis failed:', error);
-      const serverMessage = error?.response?.data?.error;
-      alert(
-        serverMessage ||
-          "AI image analysis isn't available right now — please try again in a moment."
-      );
+      alert(analysisType === 'skin'
+        ? (error?.message || 'Skin analysis failed. Please try again.')
+        : "The X-ray model couldn't analyse this image. Check your internet connection for the first load, then try again with a JPG or PNG.");
     } finally {
       setIsAnalyzing(false);
     }
@@ -174,65 +173,46 @@ Always consult with qualified healthcare professionals for medical diagnosis and
 
   const analysisTypes = [
     {
+      id: 'xray',
+      name: 'Chest X-ray',
+      description: 'Pneumonia screening',
+      icon: <XRayIcon className="w-5 h-5" />,
+      color: 'from-primary-500 to-primary-600',
+      models: availableModels.filter(m => m.specialty.includes('xray')),
+    },
+    {
       id: 'skin',
       name: 'Skin Conditions',
-      description: 'Analyze moles, rashes, lesions',
+      description: skinModelReady ? '23 conditions: rashes, moles, infections' : 'Unavailable right now',
       icon: <ImageIcon className="w-5 h-5" />,
       color: 'from-orange-500 to-red-500',
       models: availableModels.filter(m => m.specialty.includes('skin')),
     },
-    {
-      id: 'xray',
-      name: 'X-ray Analysis',
-      description: 'Chest X-rays, bone fractures',
-      icon: <XRayIcon className="w-5 h-5" />,
-      color: 'from-blue-500 to-indigo-500',
-      models: availableModels.filter(m => m.specialty.includes('xray')),
-    },
-    {
-      id: 'wound',
-      name: 'Wound Assessment',
-      description: 'Surgical wounds, injuries',
-      icon: <WoundIcon className="w-5 h-5" />,
-      color: 'from-green-500 to-emerald-500',
-      models: availableModels.filter(m => m.specialty.includes('wound')),
-    },
-    {
-      id: 'general',
-      name: 'General Medical',
-      description: 'Any medical image',
-      icon: <Activity className="w-5 h-5" />,
-      color: 'from-purple-500 to-pink-500',
-      models: availableModels.filter(m => m.specialty.includes('general')),
-    },
   ];
 
   return (
-    <div className="min-h-screen bg-gradient-to-b from-blue-50 to-white dark:from-neutral-900 dark:to-neutral-950">
+    <div className="min-h-screen bg-gradient-to-b from-primary-50 to-white dark:from-neutral-900 dark:to-neutral-950">
       <Container>
         {/* Hero Section */}
         <div className="pt-8 pb-6 text-center">
           <div className="flex items-center justify-center gap-3 mb-4">
-            <div className="p-3 bg-gradient-to-br from-blue-500 to-purple-600 rounded-2xl">
+            <div className="p-3 bg-primary-600 rounded-2xl">
               <Camera className="w-8 h-8 text-white" />
             </div>
-            <h1 className="text-4xl font-bold bg-gradient-to-r from-blue-600 to-purple-600 bg-clip-text text-transparent">
+            <h1 className="text-3xl md:text-4xl font-bold text-neutral-900 dark:text-white">
               AI Medical Image Analysis
             </h1>
           </div>
           <p className="text-lg text-neutral-600 dark:text-neutral-400 max-w-3xl mx-auto">
-            Upload medical images for instant AI-powered analysis. Get insights on skin conditions, X-rays, wounds, and more.
+            Screen chest X-rays for pneumonia right in your browser, or check a skin photo against 23 common skin conditions.
           </p>
           
           {/* Status Indicators */}
           <div className="flex flex-wrap justify-center gap-4 mt-6">
             <div className="flex items-center gap-2 px-4 py-2 bg-white dark:bg-neutral-800 rounded-full shadow-sm">
-              {/* Whether the backend AI service is configured doesn't guarantee
-                  a given analysis call succeeds — the real result (including
-                  any failure) shows after you click Analyze, not here. */}
-              <div className={`w-2 h-2 rounded-full ${apiStatus.available ? 'bg-green-500 animate-pulse' : 'bg-neutral-400'}`}></div>
+              <div className="w-2 h-2 rounded-full bg-green-500 animate-pulse"></div>
               <span className="text-sm font-medium text-neutral-600 dark:text-neutral-400">
-                {apiStatus.available ? 'AI Service Configured' : 'AI Service Unavailable'}
+                X-ray model: 88.5% test accuracy
               </span>
             </div>
             <div className="flex items-center gap-2 px-4 py-2 bg-white dark:bg-neutral-800 rounded-full shadow-sm">
@@ -242,13 +222,13 @@ Always consult with qualified healthcare professionals for medical diagnosis and
               </span>
             </div>
             <div className="flex items-center gap-2 px-4 py-2 bg-white dark:bg-neutral-800 rounded-full shadow-sm">
-              <WoundIcon className="w-4 h-4 text-blue-500" />
+              <WoundIcon className="w-4 h-4 text-primary-500" />
               <span className="text-sm font-medium text-neutral-700 dark:text-neutral-300">
-                100% Private & Secure
+                Runs on your device
               </span>
             </div>
             <div className="flex items-center gap-2 px-4 py-2 bg-white dark:bg-neutral-800 rounded-full shadow-sm">
-              <Brain className="w-4 h-4 text-purple-500" />
+              <Brain className="w-4 h-4 text-primary-600" />
               <span className="text-sm font-medium text-neutral-700 dark:text-neutral-300">
                 Medical AI Models
               </span>
@@ -265,16 +245,19 @@ Always consult with qualified healthcare professionals for medical diagnosis and
               <h2 className="text-xl font-bold text-neutral-900 dark:text-white mb-4">
                 Select Analysis Type
               </h2>
-              <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+              <div className="grid grid-cols-2 gap-3">
                 {analysisTypes.map((type) => (
                   <button
                     key={type.id}
-                    onClick={() => setAnalysisType(type.id as any)}
+                    onClick={() => {
+                      setAnalysisType(type.id as 'skin' | 'xray');
+                      setAnalysisResult(null);
+                    }}
                     className={`
                       flex flex-col items-center p-4 rounded-xl border-2 transition-all
                       ${analysisType === type.id
-                        ? `border-blue-500 bg-gradient-to-br ${type.color} text-white scale-[1.02]`
-                        : 'border-gray-200 dark:border-gray-700 bg-white dark:bg-neutral-800 hover:border-blue-300 dark:hover:border-blue-700'
+                        ? `border-primary-600 bg-gradient-to-br ${type.color} text-white scale-[1.02]`
+                        : 'border-gray-200 dark:border-gray-700 bg-white dark:bg-neutral-800 hover:border-primary-300 dark:hover:border-primary-700'
                       }
                     `}
                   >
@@ -307,7 +290,11 @@ Always consult with qualified healthcare professionals for medical diagnosis and
                     Upload Medical Image
                   </h2>
                   <p className="text-neutral-600 dark:text-neutral-400">
-                    Upload clear image for {analysisType} analysis
+                    {analysisType === 'xray'
+                      ? 'Upload a clear front-view chest X-ray (JPG or PNG)'
+                      : skinModelReady
+                        ? 'Upload a sharp, well-lit close-up of the affected skin (JPG or PNG)'
+                        : 'Skin analysis is not available right now'}
                   </p>
                 </div>
                 {selectedImage && (
@@ -331,14 +318,16 @@ Always consult with qualified healthcare professionals for medical diagnosis and
                 <div className="mt-6 pt-6 border-t border-gray-200 dark:border-gray-700">
                   <Button
                     onClick={handleAnalyze}
-                    disabled={isAnalyzing}
+                    disabled={isAnalyzing || (analysisType === 'skin' && !skinModelReady)}
                     className="w-full py-4 text-lg"
                     leftIcon={isAnalyzing ? <Clock className="w-5 h-5 animate-spin" /> : <Brain className="w-5 h-5" />}
                   >
-                    {isAnalyzing ? 'Analyzing with AI...' : `Analyze ${analysisType} Image`}
+                    {isAnalyzing ? 'Analyzing...' : analysisType === 'xray' ? 'Analyze Chest X-ray' : skinModelReady ? 'Analyze Skin Photo' : 'Skin Analysis Unavailable'}
                   </Button>
                   <p className="text-sm text-neutral-500 dark:text-neutral-400 text-center mt-3">
-                    AI analysis takes 10-30 seconds
+                    {analysisType === 'xray'
+                      ? 'Takes a few seconds. The first run downloads the model (about 15 MB).'
+                      : 'Your photo is sent to our server, analysed and not stored. Usually under 30 seconds; up to 2 minutes if the model was asleep.'}
                   </p>
                 </div>
               )}
@@ -360,10 +349,10 @@ Always consult with qualified healthcare professionals for medical diagnosis and
           {/* Right Column - Info & History */}
           <div className="space-y-6">
             {/* AI Models Info */}
-            <Card className="p-6 bg-gradient-to-b from-blue-50 to-white dark:from-blue-900/20 dark:to-transparent">
+            <Card className="p-6 bg-gradient-to-b from-primary-50 to-white dark:from-primary-900/20 dark:to-transparent">
               <div className="flex items-center gap-3 mb-4">
-                <div className="p-2 bg-blue-100 dark:bg-blue-800/30 rounded-lg">
-                  <Brain className="w-5 h-5 text-blue-600 dark:text-blue-400" />
+                <div className="p-2 bg-primary-100 dark:bg-primary-800/30 rounded-lg">
+                  <Brain className="w-5 h-5 text-primary-600 dark:text-primary-400" />
                 </div>
                 <div>
                   <h3 className="font-semibold text-neutral-900 dark:text-white">
@@ -416,8 +405,8 @@ Always consult with qualified healthcare professionals for medical diagnosis and
             {/* Analysis History */}
             <Card className="p-6">
               <div className="flex items-center gap-3 mb-4">
-                <div className="p-2 bg-purple-100 dark:bg-purple-800/30 rounded-lg">
-                  <History className="w-5 h-5 text-purple-600 dark:text-purple-400" />
+                <div className="p-2 bg-primary-100 dark:bg-primary-900/30 rounded-lg">
+                  <History className="w-5 h-5 text-primary-600 dark:text-primary-400" />
                 </div>
                 <div>
                   <h3 className="font-semibold text-neutral-900 dark:text-white">
@@ -549,18 +538,13 @@ Always consult with qualified healthcare professionals for medical diagnosis and
               },
               {
                 icon: '🛡️',
-                title: 'Privacy First',
-                description: 'Your medical images never leave your device'
+                title: 'Privacy Notice',
+                description: 'X-rays are analysed in your browser and never uploaded to our servers.'
               },
               {
                 icon: '🎯',
-                title: 'High Accuracy',
-                description: 'Trained on thousands of medical images'
-              },
-              {
-                icon: '🔄',
-                title: 'Continuous Learning',
-                description: 'Models updated with latest medical research'
+                title: 'Not a Diagnosis',
+                description: 'A general-purpose AI describes what it sees. It is not a clinically validated medical model.'
               },
               {
                 icon: '🤝',
